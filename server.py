@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from threading import Lock
 
-import fitz
+import pymupdf as fitz
 from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 
