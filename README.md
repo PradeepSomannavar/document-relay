@@ -1,6 +1,6 @@
 # Document Relay
 
-Document Relay is a local browser workspace for sending a document to a model server and reviewing the response. The browser sends the selected file directly to the endpoint you enter. The web app has no upload history or cloud storage. It remembers the endpoint in browser storage.
+Document Relay is a local browser workspace for sending a document to a model server and reviewing the response. The browser sends the selected file directly to the endpoint you enter. Successful parsed results and filenames are saved in `instance/results.sqlite3` on the app machine and can be reopened or downloaded from **Saved results**. Original uploads are not archived. The app remembers the endpoint in browser storage.
 
 ## Start the app
 

@@ -1,8 +1,11 @@
 import argparse
 import importlib
+import json
 import os
+import sqlite3
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from threading import Lock
 
@@ -13,6 +16,7 @@ from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__, static_folder=None)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024
+app.config['TRUSTED_HOSTS'] = ['localhost', '127.0.0.1']
 model_lock = Lock()
 parser = None
 model_path = None
@@ -31,6 +35,8 @@ def assets(name):
 
 @app.after_request
 def cors(response):
+    if request.path == '/history' or request.path.startswith('/history/'):
+        response.headers['Cache-Control'] = 'no-store'
     origin = request.headers.get('Origin')
     allowed = os.environ.get('RELAY_ALLOWED_ORIGINS', '').split(',')
     if request.path in ('/parse', '/health') and origin and origin in allowed:
@@ -43,6 +49,56 @@ def cors(response):
 @app.get('/health')
 def health():
     return jsonify(adapter_configured=model_path is not None)
+
+
+@contextmanager
+def history_db():
+    directory = Path(app.instance_path)
+    directory.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(directory / 'results.sqlite3')
+    connection.row_factory = sqlite3.Row
+    try:
+        with connection:
+            connection.execute('''CREATE TABLE IF NOT EXISTS results (
+                id INTEGER PRIMARY KEY, filename TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                payload TEXT NOT NULL)''')
+            yield connection
+    finally:
+        connection.close()
+
+
+@app.get('/history')
+def list_history():
+    before = request.args.get('before', type=int)
+    with history_db() as db:
+        rows = db.execute('''SELECT id, filename, created_at FROM results
+            WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT 21''', (before, before)).fetchall()
+    return jsonify(results=[dict(row) for row in rows[:20]],
+                   next_before=rows[19]['id'] if len(rows) > 20 else None)
+
+
+@app.post('/history')
+def save_history():
+    origin = request.headers.get('Origin')
+    if origin and origin != request.host_url.rstrip('/'):
+        return jsonify(error='Results can only be saved from the local app.'), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get('filename'), str) or not body['filename'] or 'result' not in body:
+        return jsonify(error='Provide a filename and a parsed result.'), 400
+    with history_db() as db:
+        cursor = db.execute('INSERT INTO results (filename, payload) VALUES (?, ?)',
+                            (body['filename'], json.dumps(body['result'], ensure_ascii=False)))
+    return jsonify(id=cursor.lastrowid), 201
+
+
+@app.get('/history/<int:result_id>')
+def open_history(result_id):
+    with history_db() as db:
+        row = db.execute('SELECT filename, payload FROM results WHERE id = ?', (result_id,)).fetchone()
+    if row is None:
+        return jsonify(error='Saved result not found.'), 404
+    return jsonify(filename=row['filename'], result=json.loads(row['payload']))
 
 
 def render_pages(source, directory):

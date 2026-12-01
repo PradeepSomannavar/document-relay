@@ -39,3 +39,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font: .9rem/1.6 var(--mono)}
 @media(max-width:700px){.workspace{grid-template-columns:minmax(0,1fr)}
 .result{border-left:0;border-top:1px solid var(--rule)}
 }
+.history{margin-top:2rem;border-top:1px solid var(--rule);padding-top:1.2rem}
+.history ul{padding:0;list-style:none}
+.history li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.55rem 0;border-bottom:1px solid var(--rule)}
+.history li button{max-width:100%;overflow-wrap:anywhere;text-align:left}
+.history time,#history-status{color:var(--muted);font-size:.9rem}
+.result-head h2{overflow-wrap:anywhere;min-width:0}
